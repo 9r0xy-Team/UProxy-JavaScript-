@@ -1,0 +1,328 @@
+'use client';
+
+import React, { useState, useEffect, createContext, useContext } from 'react';
+
+// ==========================================
+// 1. RGB ENGINE & THEME PROVIDER STATE
+// ==========================================
+const RGBContext = createContext({
+  rgbMode: 'off',
+  changeMode: () => {},
+});
+
+function RGBProvider({ children }) {
+  const [rgbMode, setRgbMode] = useState('off');
+
+  useEffect(() => {
+    const saved = localStorage.getItem('rgb_mode') || 'off';
+    setRgbMode(saved);
+  }, []);
+
+  const changeMode = (mode) => {
+    setRgbMode(mode);
+    localStorage.setItem('rgb_mode', mode);
+  };
+
+  // Compute dynamic styles inline based on RGB matrix state
+  const getRgbStyles = () => {
+    if (rgbMode === 'static') {
+      return {
+        border: '4px solid #06b6d4',
+        boxShadow: '0 0 25px rgba(6, 182, 212, 0.6)',
+        transition: 'all 0.5s ease',
+      };
+    }
+    if (rgbMode === 'wave') {
+      return {
+        border: '4px solid #d946ef',
+        animation: 'rgbWaveEffect 3s infinite linear',
+      };
+    }
+    return { transition: 'all 0.5s ease' };
+  };
+
+  return (
+    <RGBContext.Provider value={{ rgbMode, changeMode }}>
+      <div style={getRgbStyles()} className="min-h-screen bg-gray-950 text-white font-sans selection:bg-cyan-500/30">
+        {/* Injecting CSS Keyframes directly for the wave animation layout */}
+        <style dangerouslySetInnerHTML={{__html: `
+          @keyframes rgbWaveEffect {
+            0% { border-color: #ef4444; box-shadow: 0 0 20px rgba(239, 68, 68, 0.5); }
+            33% { border-color: #3b82f6; box-shadow: 0 0 20px rgba(59, 130, 246, 0.5); }
+            66% { border-color: #10b981; box-shadow: 0 0 20px rgba(16, 185, 129, 0.5); }
+            100% { border-color: #ef4444; box-shadow: 0 0 20px rgba(239, 68, 68, 0.5); }
+          }
+        `}} />
+        {children}
+      </div>
+    </RGBContext.Provider>
+  );
+}
+
+const useRGB = () => useContext(RGBContext);
+
+// ==========================================
+// 2. MAIN APP ROUTER COMPONENT
+// ==========================================
+export default function UniversalProxyApp() {
+  return (
+    <RGBProvider>
+      <MainLayoutController />
+    </RGBProvider>
+  );
+}
+
+function MainLayoutController() {
+  const { rgbMode, changeMode } = useRGB();
+  
+  // Navigation & session states
+  const [currentPage, setCurrentPage] = useState('auth'); // 'auth', 'dashboard', 'terms'
+  const [isSignUp, setIsSignUp] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [sessionUser, setSessionUser] = useState('');
+  
+  // Dashboard application states
+  const [proxyUrl, setProxyUrl] = useState('');
+  const [savedProgress, setSavedProgress] = useState('0 routes deployed');
+
+  // Sync session on load
+  useEffect(() => {
+    const session = localStorage.getItem('session');
+    if (session) {
+      setSessionUser(session);
+      setCurrentPage('dashboard');
+      const data = localStorage.getItem(`user_${session}`);
+      if (data) {
+        const parsed = JSON.parse(data);
+        setSavedProgress(parsed.progress || '0 routes deployed');
+      }
+    }
+  }, []);
+
+  // Authentication submission engine
+  const handleAuthSubmit = (e) => {
+    e.preventDefault();
+    if (!email || !password) return alert('Please enter both email and password.');
+
+    if (isSignUp) {
+      const initialProgress = 'Initialized setup (0 routes deployed)';
+      localStorage.setItem(`user_${email}`, JSON.stringify({ email, progress: initialProgress }));
+      setSavedProgress(initialProgress);
+      alert('Sign up successful! Progress linked to email saves.');
+    } else {
+      const data = localStorage.getItem(`user_${email}`);
+      if (data) {
+        const parsed = JSON.parse(data);
+        setSavedProgress(parsed.progress || '0 routes deployed');
+      }
+    }
+
+    localStorage.setItem('session', email);
+    setSessionUser(email);
+    setCurrentPage('dashboard');
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('session');
+    setSessionUser('');
+    setCurrentPage('auth');
+  };
+
+  const handleDeployRoute = () => {
+    if (!proxyUrl) return alert('Please provide a routing URL.');
+    const updatedProgress = `Active connection targeting: ${proxyUrl}`;
+    setSavedProgress(updatedProgress);
+    
+    // Save state back to email registry profile
+    localStorage.setItem(`user_${sessionUser}`, JSON.stringify({ email: sessionUser, progress: updatedProgress }));
+    alert(`Traffic routed successfully to: ${proxyUrl}\nProgress saved to account!`);
+  };
+
+  // ==========================================
+  // VIEW RENDERER 1: AUTHENTICATION
+  // ==========================================
+  if (currentPage === 'auth') {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen p-4 bg-gray-950">
+        <div className="w-full max-w-md bg-gray-900 border border-gray-800 p-8 rounded-2xl shadow-2xl">
+          <h1 className="text-3xl font-extrabold text-center mb-2 bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent">
+            Secure Edge Gate
+          </h1>
+          <p className="text-gray-400 text-xs text-center mb-6">Deploy and manage mock routing matrix pipelines</p>
+          
+          <form onSubmit={handleAuthSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs uppercase tracking-wider text-gray-400 mb-1 font-semibold">Email Target</label>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full bg-gray-800 border border-gray-700 p-3 rounded-xl focus:outline-none focus:border-cyan-500 transition text-sm" placeholder="user@domain.com" required />
+            </div>
+            <div>
+              <label className="block text-xs uppercase tracking-wider text-gray-400 mb-1 font-semibold">Security Matrix Key</label>
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full bg-gray-800 border border-gray-700 p-3 rounded-xl focus:outline-none focus:border-cyan-500 transition text-sm" placeholder="••••••••" required />
+            </div>
+            <button type="submit" className="w-full bg-cyan-600 hover:bg-cyan-500 py-3 rounded-xl font-bold tracking-wide transition shadow-lg shadow-cyan-900/20 mt-2">
+              {isSignUp ? 'Generate Account & Encrypt Profile' : 'Establish Gateway Connection'}
+            </button>
+          </form>
+
+          <div className="mt-6 text-center text-sm text-gray-400">
+            <button onClick={() => setIsSignUp(!isSignUp)} className="text-cyan-400 hover:text-cyan-300 underline underline-offset-4 transition">
+              {isSignUp ? 'Existing terminal active? Sign In' : 'Need an architecture? Sign Up with Progress Backup'}
+            </button>
+          </div>
+          
+          <div className="mt-6 border-t border-gray-800 pt-4 text-center">
+            <button onClick={() => setCurrentPage('terms')} className="text-xs text-gray-500 hover:text-gray-400 underline transition">
+              Terms of Service & Liability Framework
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ==========================================
+  // VIEW RENDERER 2: LEGAL TERMS OF SERVICE
+  // ==========================================
+  if (currentPage === 'terms') {
+    return (
+      <div className="min-h-screen bg-gray-950 flex flex-col justify-center items-center p-6">
+        <div className="w-full max-w-2xl bg-gray-900 border border-gray-800 p-8 rounded-2xl shadow-xl">
+          <h1 className="text-2xl font-bold text-white mb-2">Terms of Service</h1>
+          <p className="text-xs text-gray-500 mb-6">Last Revised: May 2026</p>
+          
+          <div className="space-y-4 text-sm text-gray-300 leading-relaxed border-y border-gray-800 py-6 my-4 max-h-96 overflow-y-auto pr-2">
+            <p className="font-bold text-amber-400 uppercase tracking-wide text-xs">Section 1. Core Indemnification Framework</p>
+            <p>
+              By accessing, deploying, configuring, or interacting with this deployment interface, you explicitly and fully acknowledge 
+              that all executed functions, data parameters, routes, and overall behaviors are entirely, exclusively your own responsibility.
+            </p>
+            <p className="border-l-2 border-red-500 pl-3 bg-red-950/20 py-2 rounded-r-lg font-medium">
+              The developer, author, and hosting infrastructure platform exercise completely zero oversight, logic auditing, logging tracking, 
+              or runtime command verification. Anything done inside or downstream from this application is completely not up to me.
+            </p>
+            <p>
+              You agree to indemnify, completely defend, and hold harmless the developer from any network latency, security architecture disputes, 
+              provider contract cancellations, data footprints, or legal issues resulting from deployment configurations created here.
+            </p>
+          </div>
+          
+          <button onClick={() => setCurrentPage(sessionUser ? 'dashboard' : 'auth')} className="mt-4 text-cyan-400 text-sm hover:text-cyan-300 flex items-center gap-1 font-semibold transition">
+            ← Return to Interface Terminal
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ==========================================
+  // VIEW RENDERER 3: MANAGEMENT DASHBOARD
+  // ==========================================
+  return (
+    <div className="min-h-screen p-6 max-w-6xl mx-auto flex flex-col justify-between">
+      <div>
+        {/* Notice Banner */}
+        <div className="mb-6 bg-gradient-to-r from-amber-950/40 to-orange-950/30 border border-amber-600/40 text-amber-200 p-4 rounded-xl flex items-center justify-between shadow-lg">
+          <div className="flex items-center gap-3">
+            <span className="text-lg">⚠️</span>
+            <p className="text-xs sm:text-sm">
+              <strong className="uppercase font-bold text-amber-400">Notice Configuration Mode:</strong> This dashboard is operating strictly as a <strong>test site environment</strong>. Endpoint tunnels and traffic charts run on simulation models.
+            </p>
+          </div>
+        </div>
+
+        {/* Global Dashboard Header */}
+        <header className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-8 border-b border-gray-900 pb-6">
+          <div>
+            <h1 className="text-2xl font-black tracking-tight bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent">
+              PROXY ROUTING TELEMETRY
+            </h1>
+            <p className="text-xs text-gray-400 mt-0.5">Logged operator: <span className="text-cyan-400 font-mono">{sessionUser}</span></p>
+          </div>
+          <div className="flex items-center gap-3">
+            <button onClick={() => setCurrentPage('terms')} className="text-xs bg-gray-900 border border-gray-800 text-gray-400 px-4 py-2.5 rounded-xl hover:bg-gray-800 transition">
+              View Legal Terms
+            </button>
+            <button onClick={handleLogout} className="bg-red-950/50 text-red-400 border border-red-900/30 px-4 py-2.5 rounded-xl text-xs font-semibold hover:bg-red-900 hover:text-white transition">
+              Sever Connection
+            </button>
+          </div>
+        </header>
+
+        {/* Dynamic Analytics & Configuration Blocks */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+          {/* Main Target Success Metrics */}
+          <div className="bg-gray-900 border border-gray-800 p-6 rounded-2xl flex flex-col justify-between shadow-xl">
+            <div>
+              <p className="text-xs uppercase tracking-wider text-gray-400 font-bold mb-1">URL Routing Performance</p>
+              <h2 className="text-5xl font-black text-emerald-400 tracking-tight">100.0%</h2>
+            </div>
+            <p className="text-xs text-emerald-500/80 bg-emerald-950/30 border border-emerald-900/40 p-2 rounded-lg mt-4 font-medium">
+              ✓ Edge pipeline success confirmation forced
+            </p>
+          </div>
+
+          {/* Proxy Route Execution Endpoint */}
+          <div className="bg-gray-900 border border-gray-800 p-6 rounded-2xl lg:col-span-2 shadow-xl flex flex-col justify-between">
+            <div>
+              <h3 className="text-sm font-bold uppercase tracking-wider text-gray-300 mb-1">Tunnel Forwarding Endpoint</h3>
+              <p className="text-xs text-gray-500 mb-3">Assign target address rules down below to test proxy framework parameters.</p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input type="text" placeholder="https://targetcloud.com" value={proxyUrl} onChange={(e) => setProxyUrl(e.target.value)} className="flex-1 bg-gray-950 border border-gray-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-500 transition font-mono text-cyan-400 placeholder:text-gray-700" />
+                <button onClick={handleDeployRoute} className="bg-cyan-600 hover:bg-cyan-500 px-6 py-3 rounded-xl text-sm font-bold transition shadow-md shadow-cyan-900/20">
+                  Deploy Rule
+                </button>
+              </div>
+            </div>
+            <div className="mt-4 pt-3 border-t border-gray-800/60 flex items-center justify-between text-xs text-gray-400">
+              <span>Account Saved Progress:</span>
+              <span className="font-mono text-purple-400 bg-purple-950/20 px-2 py-0.5 rounded border border-purple-900/30 max-w-xs truncate">{savedProgress}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Configuration Matrices (Matrix Elements & Settings) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* RGB UI Controller Setting Card */}
+          <div className="bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-xl">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-gray-300 mb-1">RGB Ambient System Matrix</h3>
+            <p className="text-xs text-gray-500 mb-4">Select framework aesthetic layout states for the UI terminal container wrapper.</p>
+            <div className="flex gap-2">
+              {['off', 'static', 'wave'].map((mode) => (
+                <button key={mode} onClick={() => changeMode(mode)} className={`flex-1 py-3 px-4 rounded-xl text-xs font-bold uppercase tracking-wider border transition ${
+                  rgbMode === mode 
+                    ? 'bg-cyan-950 border-cyan-500 text-cyan-300 shadow-md shadow-cyan-950/50' 
+                    : 'bg-gray-950 border-gray-800 text-gray-400 hover:bg-gray-800 hover:text-gray-300'
+                }`}>
+                  {mode === 'off' && '⚫ Dark Off'}
+                  {mode === 'static' && '🔵 Cyan Glow'}
+                  {mode === 'wave' && '🌈 RGB Wave'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Infrastructure Metrics Summary */}
+          <div className="bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-xl flex flex-col justify-center space-y-2.5">
+            <div className="flex justify-between text-xs border-b border-gray-800 pb-2">
+              <span className="text-gray-400 font-medium">Backup Registry Connection</span>
+              <span className="text-emerald-400 font-bold font-mono">Sync (LocalStorage)</span>
+            </div>
+            <div className="flex justify-between text-xs border-b border-gray-800 pb-2">
+              <span className="text-gray-400 font-medium">Edge Deployment Cluster</span>
+              <span className="text-cyan-400 font-bold font-mono">Vercel Serverless Core</span>
+            </div>
+            <div className="flex justify-between text-xs">
+              <span className="text-gray-400 font-medium">Global Protocol Gateway</span>
+              <span className="text-gray-500 font-bold font-mono">Simulated Sandbox</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer className="mt-12 text-center text-xs text-gray-600 border-t border-gray-900 pt-4">
+        Vercel Proxy Panel Sandbox Suite • Independent Local Environment
+      </footer>
+    </div>
+  );
+}
